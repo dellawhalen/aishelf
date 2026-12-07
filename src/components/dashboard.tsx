@@ -25,7 +25,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { signOutAction } from "@/app/auth-actions";
 import { getProductCompleteness } from "@/lib/products";
 import { CATEGORY_CALCULATIONS } from "@/lib/scoring";
-import type { AiAuditResult } from "@/lib/ai-audit-schema";
+import { hasSupportedAiClaimEvidence, type AiAuditResult } from "@/lib/ai-audit-schema";
 
 type CategoryKey = "visibility" | "accuracy" | "competitive" | "completeness";
 type CategoryScore = { id: string; category: CategoryKey; score: number | null; evidenceCount: number; calculation: string };
@@ -185,6 +185,7 @@ export default function Dashboard() {
   const [aiRecommendationSelected, setAiRecommendationSelected] = useState<boolean[]>([]);
   const [aiCompetitorSelected, setAiCompetitorSelected] = useState<boolean[]>([]);
   const aiRequestId = useRef(0);
+  const auditSubmitInProgress = useRef(false);
 
   function clearAiReview() {
     aiRequestId.current += 1;
@@ -211,6 +212,10 @@ export default function Dashboard() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Dashboard could not be loaded.");
       setData(body as DashboardData);
+      if (body.brand?.id && body.brand.id !== selectedBrandId) {
+        window.localStorage.setItem("aishelf-selected-brand", body.brand.id);
+        setSelectedBrandId(body.brand.id);
+      }
       setError("");
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Dashboard could not be loaded.");
@@ -268,6 +273,18 @@ export default function Dashboard() {
 
   async function submitAudit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (auditSubmitInProgress.current) return;
+
+    const unsupportedClaim = aiAnalysis?.result.claimFindings.find((finding, index) =>
+      aiClaimSelected[index] &&
+      !hasSupportedAiClaimEvidence(finding)
+    );
+    if (unsupportedClaim) {
+      setError("A selected claim has no supporting observed or verified evidence. Do not save it as an audit finding.");
+      return;
+    }
+
+    auditSubmitInProgress.current = true;
     setSaving(true);
     setError("");
     try {
@@ -306,8 +323,8 @@ export default function Dashboard() {
             ? [{
               productId: finding.productId,
               claim: finding.claim,
-              observedValue: finding.observedValue || finding.evidenceQuote,
-              verifiedValue: finding.verifiedValue || "Not provided in the catalog",
+              observedValue: finding.observedValue.trim() || finding.evidenceQuote.trim(),
+              verifiedValue: finding.verifiedValue.trim(),
               outcome: aiClaimOutcomes[index] ?? "UNVERIFIED",
               discrepancyType: finding.discrepancyType,
               severity: finding.severity,
@@ -347,6 +364,7 @@ export default function Dashboard() {
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Audit evidence could not be saved.");
     } finally {
+      auditSubmitInProgress.current = false;
       setSaving(false);
     }
 

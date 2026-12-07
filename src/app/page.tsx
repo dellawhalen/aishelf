@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import Dashboard from "@/components/dashboard";
 import { getWorkspaceUserAccess } from "@/lib/workspace-auth";
 
 async function AuthorizedHome() {
+  await connection();
   const access = await getWorkspaceUserAccess();
   if (!access.authorized) {
     if (access.status === 401) redirect("/sign-in");

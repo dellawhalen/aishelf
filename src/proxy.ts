@@ -1,8 +1,16 @@
 import { auth } from "@/auth";
-import { isDevelopmentAuthBypassEnabled, isWorkspaceUserAllowed } from "@/lib/workspace-authorization";
+import {
+  isDevelopmentAuthBypassEnabled,
+  isPublicDemoEnabled,
+  isWorkspaceUserAllowed,
+} from "@/lib/workspace-authorization";
 import { NextResponse } from "next/server";
 
 export default auth((request) => {
+  if (isPublicDemoEnabled(process.env.AISHELF_PUBLIC_DEMO)) {
+    return NextResponse.next();
+  }
+
   const { pathname } = request.nextUrl;
   if (
     pathname === "/api/auth"

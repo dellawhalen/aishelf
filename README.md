@@ -77,6 +77,12 @@ Vercel Hobby is free and limited to personal or non-commercial use. Its current 
 
 This branch only prepares the application. No Vercel project/account action, paid-plan activation, or deployment is authorized or performed. Before sharing a deployment URL, confirm the applicable free-tier terms and limits in the accounts; a free tier is not a guarantee of zero usage charges.
 
+### Temporary public academic demo
+
+For an explicitly approved temporary showcase only, set the server-side Vercel variable `AISHELF_PUBLIC_DEMO=1`. Unauthenticated visitors are restricted server-side to the `NAMED COLLECTIVE` brand; its record is added on the first request if missing, without changing existing brand records. Allowlisted GitHub users retain full workspace access. All unauthenticated visitors share one AI request quota and the existing shared project budget; opening another browser does not reset either. API keys and database credentials remain server-side.
+
+Public visitors can add products and audits and update issues or recommendation statuses for `NAMED COLLECTIVE`. The application has no delete API. Public mode does not add general API rate limits, so disable it after the showcase. Vercel Deployment Protection is controlled separately in the Vercel project settings; it must allow public access for the URL to work without sign-in. Do not enable public mode until the `NAMED COLLECTIVE` data is ready and the deployment is approved.
+
 ### SQLite-to-Neon data copy
 
 The guarded migration script copied `dev.db` into Neon with SQLite opened read-only. It refused unexpected or populated PostgreSQL tables and compared every row before reporting success. This copy has completed; AIShelf now uses Neon, while the SQLite database and its external backup remain unchanged. The script does not change application configuration and must not be rerun against the populated destination.

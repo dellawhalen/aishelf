@@ -124,21 +124,6 @@ export async function prepareAiAnalysis(input: {
   const leaseExpiresAt = new Date(now.getTime() + AI_PENDING_LEASE_MS);
 
   try {
-    const requestWindows = await prisma.$queryRaw<Array<{ requestCount: number }>>(Prisma.sql`
-      INSERT INTO "AiRequestWindow" ("userId", "windowStart", "requestCount", "createdAt", "updatedAt")
-      VALUES (${input.userId}, ${hourStart}, 1, ${now}, ${now})
-      ON CONFLICT ("userId", "windowStart")
-      DO UPDATE SET
-        "requestCount" = "AiRequestWindow"."requestCount" + 1,
-        "updatedAt" = ${now}
-      WHERE "AiRequestWindow"."requestCount" < ${AI_REQUESTS_PER_USER_PER_HOUR}
-      RETURNING "requestCount"
-    `);
-    if (requestWindows.length === 0) throw new AiUsageRateLimitError();
-    await prisma.aiRequestWindow.deleteMany({
-      where: { windowStart: { lt: hourStart } },
-    });
-
     return await prisma.$transaction(async (tx) => {
       await tx.aiAuditCache.deleteMany({
         where: {
@@ -207,6 +192,21 @@ export async function prepareAiAnalysis(input: {
           },
         });
       }
+
+      const requestWindows = await tx.$queryRaw<Array<{ requestCount: number }>>(Prisma.sql`
+        INSERT INTO "AiRequestWindow" ("userId", "windowStart", "requestCount", "createdAt", "updatedAt")
+        VALUES (${input.userId}, ${hourStart}, 1, ${now}, ${now})
+        ON CONFLICT ("userId", "windowStart")
+        DO UPDATE SET
+          "requestCount" = "AiRequestWindow"."requestCount" + 1,
+          "updatedAt" = ${now}
+        WHERE "AiRequestWindow"."requestCount" < ${AI_REQUESTS_PER_USER_PER_HOUR}
+        RETURNING "requestCount"
+      `);
+      if (requestWindows.length === 0) throw new AiUsageRateLimitError();
+      await tx.aiRequestWindow.deleteMany({
+        where: { windowStart: { lt: hourStart } },
+      });
 
       await tx.$executeRaw(Prisma.sql`
         INSERT INTO "AiProjectBudget" ("id", "spentMicroUsd", "reservedMicroUsd", "createdAt", "updatedAt")
@@ -354,7 +354,7 @@ export async function markAiAnalysisUncertain(input: {
   }
 }
 
-export async function getAiUsageSummary(userId: string) {
+export async function getAiUsageSummary(userId: string, publicDemo = false) {
   const now = new Date();
   const windowStart = getHourStart(now);
 
@@ -362,21 +362,27 @@ export async function getAiUsageSummary(userId: string) {
     const [budget, windows] = await Promise.all([
       prisma.aiProjectBudget.findUnique({ where: { id: PROJECT_BUDGET_ID } }),
       prisma.aiRequestWindow.findMany({
-        where: { windowStart },
+        where: { windowStart, ...(publicDemo ? { userId } : {}) },
         orderBy: { userId: "asc" },
         select: { userId: true, requestCount: true },
       }),
     ]);
 
-    const memberRequests = windows.map((window) => {
-      const suffix = createHash("sha256").update(window.userId).digest("hex").slice(0, 6);
-      return {
-        label: window.userId === userId ? `You · ${suffix}` : `Member · ${suffix}`,
-        isCurrentUser: window.userId === userId,
-        requestCount: window.requestCount,
-      };
-    });
-    if (!memberRequests.some((member) => member.isCurrentUser)) {
+    const memberRequests = publicDemo
+      ? [{
+          label: "All demo visitors",
+          isCurrentUser: true,
+          requestCount: windows[0]?.requestCount ?? 0,
+        }]
+      : windows.map((window) => {
+          const suffix = createHash("sha256").update(window.userId).digest("hex").slice(0, 6);
+          return {
+            label: window.userId === userId ? `You · ${suffix}` : `Member · ${suffix}`,
+            isCurrentUser: window.userId === userId,
+            requestCount: window.requestCount,
+          };
+        });
+    if (!publicDemo && !memberRequests.some((member) => member.isCurrentUser)) {
       const suffix = createHash("sha256").update(userId).digest("hex").slice(0, 6);
       memberRequests.push({ label: `You · ${suffix}`, isCurrentUser: true, requestCount: 0 });
     }

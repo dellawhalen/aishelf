@@ -65,3 +65,16 @@ export const aiAuditResultSchema = z.strictObject({
 
 export type AiAuditRequest = z.infer<typeof aiAuditRequestSchema>;
 export type AiAuditResult = z.infer<typeof aiAuditResultSchema>;
+
+export function hasSupportedAiClaimEvidence(finding: {
+  productId: string | null;
+  observedValue: string;
+  verifiedValue: string;
+  evidenceQuote: string;
+}) {
+  return Boolean(
+    finding.productId &&
+    (finding.observedValue.trim() || finding.evidenceQuote.trim()) &&
+    finding.verifiedValue.trim(),
+  );
+}

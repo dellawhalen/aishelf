@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import schemas from "../.test-tmp-ai/ai-audit-schema.js";
 
-const { aiAuditRequestSchema, aiAuditResultSchema } = schemas;
+const { aiAuditRequestSchema, aiAuditResultSchema, hasSupportedAiClaimEvidence } = schemas;
 
 const fictionalClothingAudit = {
   brandMentioned: true,
@@ -74,4 +74,37 @@ test("rejects empty or oversized captured response input", () => {
     question: "Best jacket?",
     response: "A ThreadKind jacket made from recycled nylon.",
   }).success, true);
+});
+
+test("allows only selected claims backed by product, observed evidence, and verified evidence", () => {
+  assert.equal(hasSupportedAiClaimEvidence({
+    productId: "alder-jacket",
+    observedValue: "100% recycled nylon",
+    verifiedValue: "90% recycled nylon",
+    evidenceQuote: "",
+  }), true);
+  assert.equal(hasSupportedAiClaimEvidence({
+    productId: "alder-jacket",
+    observedValue: "",
+    verifiedValue: "90% recycled nylon",
+    evidenceQuote: "It is made from 100% recycled nylon.",
+  }), true);
+  assert.equal(hasSupportedAiClaimEvidence({
+    productId: null,
+    observedValue: "100% recycled nylon",
+    verifiedValue: "90% recycled nylon",
+    evidenceQuote: "It is made from 100% recycled nylon.",
+  }), false);
+  assert.equal(hasSupportedAiClaimEvidence({
+    productId: "alder-jacket",
+    observedValue: "",
+    verifiedValue: "90% recycled nylon",
+    evidenceQuote: "",
+  }), false);
+  assert.equal(hasSupportedAiClaimEvidence({
+    productId: "alder-jacket",
+    observedValue: "100% recycled nylon",
+    verifiedValue: "",
+    evidenceQuote: "It is made from 100% recycled nylon.",
+  }), false);
 });

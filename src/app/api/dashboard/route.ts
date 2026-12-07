@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getProductCompleteness } from "@/lib/products";
 import { getWorkspaceBrandAccess, LOCAL_ORGANIZATION_ID } from "@/lib/workspace";
 
 export async function GET(request: Request) {
+  await connection();
   try {
     const workspace = await getWorkspaceBrandAccess(request);
     if (!workspace.authorized) return workspace.response;
@@ -14,7 +15,10 @@ export async function GET(request: Request) {
         include: { products: { orderBy: { updatedAt: "desc" } } },
       }),
       prisma.brand.findMany({
-        where: { organizationId: LOCAL_ORGANIZATION_ID },
+        where: {
+          organizationId: LOCAL_ORGANIZATION_ID,
+          ...(workspace.publicDemo ? { id: brandId } : {}),
+        },
         orderBy: { createdAt: "asc" },
         select: { id: true, name: true },
       }),
